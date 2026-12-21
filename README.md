@@ -4,6 +4,22 @@
 
 ---
 
+## Screenshots
+
+### Color (Emery — 200×228)
+
+| Full Rectangle (Color) | Circular Dial (Color) | White Comps / Grey Noise | Grey Comps / White Noise |
+| :---: | :---: | :---: | :---: |
+| ![Emery Full Rectangle Color](screenshot_default.png) | ![Emery Circular Dial Color](screenshot_emery_color.png) | ![Emery Monochrome](screenshot_emery.png) | ![Emery Full Rectangle](screenshot_emery_rect.png) |
+
+### B&W (Diorite — 144×168)
+
+| Circular Dial (Dithered) |
+| :---: |
+| ![Diorite](screenshot_diorite.png) |
+
+---
+
 ## Overview
 
 Traditional watchfaces draw hands as solid lines or polygons overlaid on top of a background. ASCIInalog reverses this paradigm:
