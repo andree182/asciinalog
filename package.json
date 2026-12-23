@@ -40,12 +40,13 @@
             "diorite",
             "emery",
             "gabbro",
-            "flint"
+            "flint",
+            "unknown"
         ],
         "uuid": "125f0137-494f-48ba-8e4b-1feb325a2192",
         "watchapp": {
             "watchface": true
         }
     },
-    "version": "1.1.0"
+    "version": "1.1.1"
 }

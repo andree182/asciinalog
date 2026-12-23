@@ -299,7 +299,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((t = dict_find(iter, MESSAGE_KEY_FILL_MODE)))          s_settings.fill_mode          = (uint8_t)(tuple_to_int(t) ? 1 : 0);
     if ((t = dict_find(iter, MESSAGE_KEY_LAYOUT_STYLE)))       s_settings.layout_style       = (uint8_t)(tuple_to_int(t) ? 1 : 0);
     if ((t = dict_find(iter, MESSAGE_KEY_CONTRAST_MODE)))      s_settings.contrast_mode      = (uint8_t)tuple_to_int(t);
-    if ((t = dict_find(iter, MESSAGE_KEY_RANDOM_COLORS)))      s_settings.random_colors      = (uint8_t)(tuple_to_int(t) ? 1 : 0);
+    if ((t = dict_find(iter, MESSAGE_KEY_RANDOM_COLORS)))      s_settings.random_colors      = (uint8_t)tuple_to_int(t);
 
     save_settings();
     if (s_canvas_layer) {
@@ -1059,6 +1059,9 @@ static void place_hand_tip_digits(GContext *ctx, const DialGeometry *geom,
     int32_t nx = -uy;
     int32_t ny = ux;
 
+    int16_t hand_core = (geom->screen_w * 46) / 1000;
+    if (hand_core < 6) hand_core = 6;
+
     for (int size_try = 0; size_try < 3; size_try++) {
         int dw = (size_try == 0) ? 2 : 1;
         int dh = (size_try == 2) ? 1 : 2;
@@ -1067,38 +1070,51 @@ static void place_hand_tip_digits(GContext *ctx, const DialGeometry *geom,
         int16_t bw_px = total_w_cells * cell_w;
         int16_t bh_px = total_h_cells * cell_h;
 
-        int16_t cands[10][2];
+        int16_t cands[16][2];
         int num_cands = 0;
 
         int16_t fwd_dist = cell_h * 2;
-        int16_t side_dist = cell_w * 3;
+        int16_t half_proj = (int16_t)((bw_px * (nx < 0 ? -nx : nx) + bh_px * (ny < 0 ? -ny : ny)) / 200);
+        int16_t side_dist = hand_core + half_proj + 3;
+        if (side_dist < cell_w * 3) side_dist = cell_w * 3;
+
+        // On round dials the minute tip can extend past r_dial, so anchor flanking candidates inside r_dial
+        int16_t base_len = hand_len;
+        if (!geom->is_full_rect) {
+            int16_t max_r = geom->r_dial - half_proj - 4;
+            if (base_len > max_r) base_len = max_r;
+        }
+        int16_t anchor_x = geom->cx + (int16_t)((ux * base_len) / 100);
+        int16_t anchor_y = geom->cy + (int16_t)((uy * base_len) / 100);
 
         // 1. Ahead of tip
         cands[num_cands][0] = tip_x + (int16_t)((ux * fwd_dist) / 100);
         cands[num_cands][1] = tip_y + (int16_t)((uy * fwd_dist) / 100);
         num_cands++;
 
-        // 2. Sideways right
+        // 2. Sideways right / left of tip
         cands[num_cands][0] = tip_x + (int16_t)((nx * side_dist) / 100);
         cands[num_cands][1] = tip_y + (int16_t)((ny * side_dist) / 100);
         num_cands++;
 
-        // 3. Sideways left
         cands[num_cands][0] = tip_x - (int16_t)((nx * side_dist) / 100);
         cands[num_cands][1] = tip_y - (int16_t)((ny * side_dist) / 100);
         num_cands++;
 
-        // 4. Flanking back right
-        cands[num_cands][0] = tip_x - (int16_t)((ux * cell_h * 2) / 100) + (int16_t)((nx * side_dist) / 100);
-        cands[num_cands][1] = tip_y - (int16_t)((uy * cell_h * 2) / 100) + (int16_t)((ny * side_dist) / 100);
-        num_cands++;
+        // 3. Flanking back right / left along hand shaft (stepped inward to fit round rims & tight corners)
+        for (int back = 0; back < 4 && num_cands + 2 <= 16; back++) {
+            int16_t pull = (int16_t)(back * (bh_px > cell_h * 2 ? bh_px : cell_h * 2));
+            int16_t px = anchor_x - (int16_t)((ux * pull) / 100);
+            int16_t py = anchor_y - (int16_t)((uy * pull) / 100);
+            cands[num_cands][0] = px + (int16_t)((nx * side_dist) / 100);
+            cands[num_cands][1] = py + (int16_t)((ny * side_dist) / 100);
+            num_cands++;
+            cands[num_cands][0] = px - (int16_t)((nx * side_dist) / 100);
+            cands[num_cands][1] = py - (int16_t)((ny * side_dist) / 100);
+            num_cands++;
+        }
 
-        // 5. Flanking back left
-        cands[num_cands][0] = tip_x - (int16_t)((ux * cell_h * 2) / 100) - (int16_t)((nx * side_dist) / 100);
-        cands[num_cands][1] = tip_y - (int16_t)((uy * cell_h * 2) / 100) - (int16_t)((ny * side_dist) / 100);
-        num_cands++;
-
-        // 6. Above / Below / Left / Right
+        // 4. Above / Below / Left / Right
         cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y - bh_px - 2; num_cands++;
         cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y + 2; num_cands++;
         cands[num_cands][0] = tip_x + 2; cands[num_cands][1] = tip_y - bh_px / 2; num_cands++;
@@ -1478,48 +1494,65 @@ static void place_organic_tip_digits(GContext *ctx, const DialGeometry *geom,
     int32_t nx = -uy;
     int32_t ny = ux;
 
+    int16_t hand_core = (geom->screen_w * 46) / 1000;
+    if (hand_core < 6) hand_core = 6;
+
     for (int size_try = 0; size_try < 2; size_try++) {
         int dw = (size_try == 0) ? 3 : 2;
         int dh = (size_try == 0) ? 5 : 3;
         int total_w_cells = str_len * dw;
         int total_h_cells = dh;
+        int16_t est_w = (int16_t)((total_w_cells * span_x) / SUB_N);
+        int16_t est_h = (int16_t)((total_h_cells * span_y) / SUB_N);
 
-        int16_t cands[10][2];
+        int16_t cands[16][2];
         int num_cands = 0;
 
-        int16_t fwd_dist = 16;
-        int16_t side_dist = 18;
+        int16_t fwd_dist = (int16_t)(est_h / 2 + 6);
+        int16_t half_proj = (int16_t)((est_w * (nx < 0 ? -nx : nx) + est_h * (ny < 0 ? -ny : ny)) / 200);
+        int16_t side_dist = hand_core + half_proj + 3;
+
+        // On round dials the minute tip can extend past r_dial, so anchor flanking candidates inside r_dial
+        int16_t base_len = hand_len;
+        if (!geom->is_full_rect) {
+            int16_t max_r = geom->r_dial - half_proj - 4;
+            if (base_len > max_r) base_len = max_r;
+        }
+        int16_t anchor_x = geom->cx + (int16_t)((ux * base_len) / 100);
+        int16_t anchor_y = geom->cy + (int16_t)((uy * base_len) / 100);
 
         // Ahead of tip
         cands[num_cands][0] = tip_x + (int16_t)((ux * fwd_dist) / 100);
         cands[num_cands][1] = tip_y + (int16_t)((uy * fwd_dist) / 100);
         num_cands++;
 
-        // Sideways right
+        // Sideways right / left of tip
         cands[num_cands][0] = tip_x + (int16_t)((nx * side_dist) / 100);
         cands[num_cands][1] = tip_y + (int16_t)((ny * side_dist) / 100);
         num_cands++;
 
-        // Sideways left
         cands[num_cands][0] = tip_x - (int16_t)((nx * side_dist) / 100);
         cands[num_cands][1] = tip_y - (int16_t)((ny * side_dist) / 100);
         num_cands++;
 
-        // Flanking back right
-        cands[num_cands][0] = tip_x - (int16_t)((ux * 14) / 100) + (int16_t)((nx * side_dist) / 100);
-        cands[num_cands][1] = tip_y - (int16_t)((uy * 14) / 100) + (int16_t)((ny * side_dist) / 100);
-        num_cands++;
-
-        // Flanking back left
-        cands[num_cands][0] = tip_x - (int16_t)((ux * 14) / 100) - (int16_t)((nx * side_dist) / 100);
-        cands[num_cands][1] = tip_y - (int16_t)((uy * 14) / 100) - (int16_t)((ny * side_dist) / 100);
-        num_cands++;
+        // Flanking back right / left along hand shaft (stepped inward to fit round rims & tight corners)
+        for (int back = 0; back < 4 && num_cands + 2 <= 16; back++) {
+            int16_t pull = (int16_t)(back * est_h);
+            int16_t px = anchor_x - (int16_t)((ux * pull) / 100);
+            int16_t py = anchor_y - (int16_t)((uy * pull) / 100);
+            cands[num_cands][0] = px + (int16_t)((nx * side_dist) / 100);
+            cands[num_cands][1] = py + (int16_t)((ny * side_dist) / 100);
+            num_cands++;
+            cands[num_cands][0] = px - (int16_t)((nx * side_dist) / 100);
+            cands[num_cands][1] = py - (int16_t)((ny * side_dist) / 100);
+            num_cands++;
+        }
 
         // Above / Below / Left / Right
-        cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y - 14; num_cands++;
-        cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y + 14; num_cands++;
-        cands[num_cands][0] = tip_x + 14; cands[num_cands][1] = tip_y; num_cands++;
-        cands[num_cands][0] = tip_x - 14; cands[num_cands][1] = tip_y; num_cands++;
+        cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y - est_h; num_cands++;
+        cands[num_cands][0] = tip_x; cands[num_cands][1] = tip_y + est_h; num_cands++;
+        cands[num_cands][0] = tip_x + est_w; cands[num_cands][1] = tip_y; num_cands++;
+        cands[num_cands][0] = tip_x - est_w; cands[num_cands][1] = tip_y; num_cands++;
 
         for (int c = 0; c < num_cands; c++) {
             int16_t cx = cands[c][0];
