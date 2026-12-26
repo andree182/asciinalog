@@ -246,7 +246,12 @@ static void clamp_settings(void) {
     if (s_settings.fill_mode > 1) s_settings.fill_mode = 1;
     if (s_settings.layout_style > 1) s_settings.layout_style = 1;
     if (s_settings.contrast_mode > 2) s_settings.contrast_mode = 2;
-    if (s_settings.random_colors > 2) s_settings.random_colors = 2;
+    if ((s_settings.random_colors & 0x03) > 2) {
+        s_settings.random_colors = (uint8_t)((s_settings.random_colors & 0xFC) | 2);
+    }
+    if (((s_settings.random_colors >> 2) & 0x0F) > 7) {
+        s_settings.random_colors = (uint8_t)(s_settings.random_colors & 0x03);
+    }
 #if !defined(PBL_COLOR)
     s_settings.random_colors = 0;
 #endif
@@ -674,15 +679,104 @@ static const GColor s_dark_garbage_colors[] = {
 };
 #define NUM_DARK_GARBAGE_COLORS ((int)(sizeof(s_dark_garbage_colors) / sizeof(s_dark_garbage_colors[0])))
 
-static GColor get_garbage_color(uint32_t seed, GColor default_fg) {
-    if (s_settings.random_colors == 1) {
-        if (s_settings.invert_colors) {
-            return s_dark_garbage_colors[(seed >> 3) % NUM_DARK_GARBAGE_COLORS];
-        } else {
-            return s_light_garbage_colors[(seed >> 3) % NUM_LIGHT_GARBAGE_COLORS];
-        }
+static const GColor s_all_light_colors[] = {
+    GColorRed, GColorOrange, GColorYellow, GColorGreen,
+    GColorBrightGreen, GColorCyan, GColorVividCerulean, GColorElectricBlue,
+    GColorMagenta, GColorShockingPink, GColorRichBrilliantLavender, GColorSunsetOrange,
+    GColorChromeYellow, GColorSpringBud, GColorMediumAquamarine, GColorMelon
+};
+static const GColor s_all_dark_colors[] = {
+    GColorDarkCandyAppleRed, GColorBulgarianRose, GColorWindsorTan, GColorDarkGreen,
+    GColorMidnightGreen, GColorOxfordBlue, GColorDukeBlue, GColorCobaltBlue,
+    GColorImperialPurple, GColorIndigo, GColorJazzberryJam, GColorArmyGreen,
+    GColorLimerick, GColorLiberty, GColorBlueMoon, GColorPurple
+};
+static const GColor s_red_light_colors[] = {
+    GColorRed, GColorSunsetOrange, GColorMelon, GColorFolly, GColorOrange, GColorRoseVale
+};
+static const GColor s_red_dark_colors[] = {
+    GColorDarkCandyAppleRed, GColorBulgarianRose, GColorRed, GColorFolly, GColorWindsorTan, GColorJazzberryJam
+};
+static const GColor s_green_light_colors[] = {
+    GColorGreen, GColorBrightGreen, GColorSpringBud, GColorMintGreen, GColorInchworm, GColorKellyGreen
+};
+static const GColor s_green_dark_colors[] = {
+    GColorDarkGreen, GColorMayGreen, GColorKellyGreen, GColorMidnightGreen, GColorJaegerGreen, GColorArmyGreen
+};
+static const GColor s_blue_light_colors[] = {
+    GColorCyan, GColorElectricBlue, GColorPictonBlue, GColorVividCerulean, GColorBabyBlueEyes, GColorCeleste
+};
+static const GColor s_blue_dark_colors[] = {
+    GColorDukeBlue, GColorOxfordBlue, GColorCobaltBlue, GColorBlueMoon, GColorLiberty, GColorBlue
+};
+static const GColor s_purple_light_colors[] = {
+    GColorMagenta, GColorShockingPink, GColorRichBrilliantLavender, GColorLavenderIndigo, GColorPurpureus, GColorBrilliantRose
+};
+static const GColor s_purple_dark_colors[] = {
+    GColorImperialPurple, GColorIndigo, GColorPurple, GColorJazzberryJam, GColorFashionMagenta, GColorBulgarianRose
+};
+static const GColor s_yellow_light_colors[] = {
+    GColorYellow, GColorIcterine, GColorPastelYellow, GColorRajah, GColorChromeYellow, GColorBrass
+};
+static const GColor s_yellow_dark_colors[] = {
+    GColorWindsorTan, GColorLimerick, GColorArmyGreen, GColorBrass, GColorChromeYellow, GColorOrange
+};
+static const GColor s_bw_light_colors[] = {
+    GColorWhite, GColorLightGray, GColorDarkGray, GColorWhite
+};
+static const GColor s_bw_dark_colors[] = {
+    GColorBlack, GColorDarkGray, GColorLightGray, GColorBlack
+};
+
+static GColor pick_palette_color(uint32_t seed) {
+    uint8_t palette = (s_settings.random_colors >> 2) & 0x0F;
+    bool inv = s_settings.invert_colors != 0;
+    const GColor *arr;
+    int count;
+    switch (palette) {
+        case 1:
+            arr = inv ? s_all_dark_colors : s_all_light_colors;
+            count = inv ? (int)(sizeof(s_all_dark_colors) / sizeof(GColor))
+                        : (int)(sizeof(s_all_light_colors) / sizeof(GColor));
+            break;
+        case 2:
+            arr = inv ? s_red_dark_colors : s_red_light_colors;
+            count = 6;
+            break;
+        case 3:
+            arr = inv ? s_green_dark_colors : s_green_light_colors;
+            count = 6;
+            break;
+        case 4:
+            arr = inv ? s_blue_dark_colors : s_blue_light_colors;
+            count = 6;
+            break;
+        case 5:
+            arr = inv ? s_purple_dark_colors : s_purple_light_colors;
+            count = 6;
+            break;
+        case 6:
+            arr = inv ? s_yellow_dark_colors : s_yellow_light_colors;
+            count = 6;
+            break;
+        case 7:
+            arr = inv ? s_bw_dark_colors : s_bw_light_colors;
+            count = 4;
+            break;
+        default: // 0 = Pastel
+            arr = inv ? s_dark_garbage_colors : s_light_garbage_colors;
+            count = inv ? NUM_DARK_GARBAGE_COLORS : NUM_LIGHT_GARBAGE_COLORS;
+            break;
     }
-    if (s_settings.random_colors == 2) {
+    return arr[seed % count];
+}
+
+static GColor get_garbage_color(uint32_t seed, GColor default_fg) {
+    uint8_t style = s_settings.random_colors & 0x03;
+    if (style == 1) {
+        return pick_palette_color(seed >> 3);
+    }
+    if (style == 2) {
         return default_fg;
     }
     if (s_settings.contrast_mode == 0) {
@@ -705,14 +799,11 @@ static void draw_glyph_rows(GContext *ctx, const uint8_t rows[8],
 #if defined(PBL_COLOR)
     if (is_complication) {
         GColor c;
-        if (s_settings.random_colors == 2) {
+        uint8_t style = s_settings.random_colors & 0x03;
+        if (style == 2) {
             uint32_t seed = (uint32_t)((x0 * 37) ^ (y0 * 53) ^ 0x9e3779b9);
-            if (s_settings.invert_colors) {
-                c = s_dark_garbage_colors[(seed >> 2) % NUM_DARK_GARBAGE_COLORS];
-            } else {
-                c = s_light_garbage_colors[(seed >> 2) % NUM_LIGHT_GARBAGE_COLORS];
-            }
-        } else if (s_settings.random_colors == 1) {
+            c = pick_palette_color(seed >> 2);
+        } else if (style == 1) {
             c = s_settings.invert_colors ? GColorBlack : GColorWhite;
         } else if (s_settings.contrast_mode == 1) {
             c = s_settings.invert_colors ? GColorDarkGray : GColorLightGray;
