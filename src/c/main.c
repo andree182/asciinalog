@@ -11,7 +11,7 @@
 #define SUB_N 48
 #define SUB_CELLS (SUB_N * SUB_N)
 #define MAX_GRID_ROWS 36
-#define SETTINGS_PERSIST_KEY 108
+#define SETTINGS_PERSIST_KEY 109
 
 typedef struct {
     uint8_t min_char_size;      // 1..4 (default 2)
@@ -29,6 +29,7 @@ typedef struct {
     uint8_t layout_style;       // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
     uint8_t contrast_mode;      // 0 = White Comp / Grey Noise, 1 = Grey Comp / White Noise, 2 = Uniform
     uint8_t random_colors;      // 0 = Off, 1 = Colorful Noise / White Comps, 2 = Colorful Comps / White Noise
+    uint8_t animate_hands;      // 0 = Off, 1 = Animate on activation (12:00->now) & shake (now->12:00->now)
 } WatchSettings;
 
 static WatchSettings s_settings;
@@ -225,6 +226,7 @@ static void set_default_settings(void) {
     s_settings.contrast_mode      = 1;  // Default on B&W: mode 1 (grey complications, white noise)
     s_settings.random_colors      = 0;  // Off on B&W
 #endif
+    s_settings.animate_hands      = 0;  // Animation OFF by default
 }
 
 static void clamp_settings(void) {
@@ -252,6 +254,7 @@ static void clamp_settings(void) {
     if (((s_settings.random_colors >> 2) & 0x0F) > 7) {
         s_settings.random_colors = (uint8_t)(s_settings.random_colors & 0x03);
     }
+    if (s_settings.animate_hands > 1) s_settings.animate_hands = 1;
 #if !defined(PBL_COLOR)
     s_settings.random_colors = 0;
 #endif
@@ -288,6 +291,8 @@ static int tuple_to_int(const Tuple *t) {
     return (int)t->value->int32;
 }
 
+static void update_accel_subscription(void);
+
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     Tuple *t;
     if ((t = dict_find(iter, MESSAGE_KEY_MIN_CHAR_SIZE)))      s_settings.min_char_size      = (uint8_t)tuple_to_int(t);
@@ -305,8 +310,10 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((t = dict_find(iter, MESSAGE_KEY_LAYOUT_STYLE)))       s_settings.layout_style       = (uint8_t)(tuple_to_int(t) ? 1 : 0);
     if ((t = dict_find(iter, MESSAGE_KEY_CONTRAST_MODE)))      s_settings.contrast_mode      = (uint8_t)tuple_to_int(t);
     if ((t = dict_find(iter, MESSAGE_KEY_RANDOM_COLORS)))      s_settings.random_colors      = (uint8_t)tuple_to_int(t);
+    if ((t = dict_find(iter, MESSAGE_KEY_ANIMATE_HANDS)))      s_settings.animate_hands      = (uint8_t)(tuple_to_int(t) ? 1 : 0);
 
     save_settings();
+    update_accel_subscription();
     if (s_canvas_layer) {
         layer_mark_dirty(s_canvas_layer);
     }
@@ -1997,6 +2004,9 @@ static void render_organic_collage(Layer *layer, GContext *ctx, const DialGeomet
 // MAIN CANVAS UPDATE PROCEDURE
 // ============================================================================
 
+static bool s_anim_active = false;
+static int32_t s_anim_progress = 1000; // 0 = 12:00, 1000 = current time
+
 static void canvas_update_proc(Layer *layer, GContext *ctx) {
     GRect bounds = layer_get_bounds(layer);
 
@@ -2036,6 +2046,10 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
 
     int32_t m_angle = (min * TRIG_MAX_ANGLE) / 60;
     int32_t h_angle = ((hour * 60 + min) * TRIG_MAX_ANGLE) / 720;
+    if (s_anim_active) {
+        m_angle = (int32_t)(((int64_t)m_angle * s_anim_progress) / 1000);
+        h_angle = (int32_t)(((int64_t)h_angle * s_anim_progress) / 1000);
+    }
 
     int16_t h_len, m_len;
     if (geom.is_full_rect) {
@@ -2093,6 +2107,90 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
 // WINDOW & LIFECYCLE HANDLERS
 // ============================================================================
 
+// ============================================================================
+// HAND ANIMATION (ACTIVATION & SHAKE)
+// ============================================================================
+
+#define ANIM_TOTAL_STEPS 10
+#define ANIM_STEP_MS 100
+
+static bool s_anim_round_trip = false;
+static uint8_t s_anim_step = 0;
+static AppTimer *s_anim_timer = NULL;
+
+static void stop_hand_animation(void) {
+    if (s_anim_timer) {
+        app_timer_cancel(s_anim_timer);
+        s_anim_timer = NULL;
+    }
+    s_anim_active = false;
+    s_anim_progress = 1000;
+}
+
+static void anim_timer_callback(void *data) {
+    s_anim_timer = NULL;
+    s_anim_step++;
+    if (s_anim_step >= ANIM_TOTAL_STEPS) {
+        s_anim_active = false;
+        s_anim_progress = 1000;
+        if (s_canvas_layer) {
+            layer_mark_dirty(s_canvas_layer);
+        }
+        return;
+    }
+
+    if (s_anim_round_trip) {
+        int half = ANIM_TOTAL_STEPS / 2;
+        if (s_anim_step <= half) {
+            // Current time -> 12:00
+            s_anim_progress = ((half - s_anim_step) * 1000) / half;
+        } else {
+            // 12:00 -> current time
+            s_anim_progress = ((s_anim_step - half) * 1000) / (ANIM_TOTAL_STEPS - half);
+        }
+    } else {
+        // 12:00 -> current time
+        s_anim_progress = (s_anim_step * 1000) / ANIM_TOTAL_STEPS;
+    }
+
+    if (s_canvas_layer) {
+        layer_mark_dirty(s_canvas_layer);
+    }
+    s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_callback, NULL);
+}
+
+static void start_hand_animation(bool round_trip) {
+    if (!s_settings.animate_hands || !s_canvas_layer) return;
+    stop_hand_animation();
+    s_anim_active = true;
+    s_anim_round_trip = round_trip;
+    s_anim_step = 0;
+    s_anim_progress = round_trip ? 1000 : 0;
+    layer_mark_dirty(s_canvas_layer);
+    s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_callback, NULL);
+}
+
+static void tap_handler(AccelAxisType axis, int32_t direction) {
+    (void)axis;
+    (void)direction;
+    if (s_settings.animate_hands) {
+        start_hand_animation(true);
+    }
+}
+
+static bool s_accel_subscribed = false;
+
+static void update_accel_subscription(void) {
+    if (s_settings.animate_hands && !s_accel_subscribed) {
+        accel_tap_service_subscribe(tap_handler);
+        s_accel_subscribed = true;
+    } else if (!s_settings.animate_hands && s_accel_subscribed) {
+        accel_tap_service_unsubscribe();
+        s_accel_subscribed = false;
+        stop_hand_animation();
+    }
+}
+
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     s_current_time = *tick_time;
     if (s_canvas_layer) {
@@ -2110,9 +2208,14 @@ static void main_window_load(Window *window) {
 
     time_t now = time(NULL);
     s_current_time = *localtime(&now);
+
+    if (s_settings.animate_hands) {
+        start_hand_animation(false);
+    }
 }
 
 static void main_window_unload(Window *window) {
+    stop_hand_animation();
     if (s_canvas_layer) {
         layer_destroy(s_canvas_layer);
         s_canvas_layer = NULL;
@@ -2135,9 +2238,15 @@ static void init(void) {
 
     window_stack_push(s_main_window, true);
     tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+    update_accel_subscription();
 }
 
 static void deinit(void) {
+    stop_hand_animation();
+    if (s_accel_subscribed) {
+        accel_tap_service_unsubscribe();
+        s_accel_subscribed = false;
+    }
     tick_timer_service_unsubscribe();
     app_message_deregister_callbacks();
     if (s_main_window) {

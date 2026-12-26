@@ -26,7 +26,8 @@
             "FILL_MODE",
             "LAYOUT_STYLE",
             "CONTRAST_MODE",
-            "RANDOM_COLORS"
+            "RANDOM_COLORS",
+            "ANIMATE_HANDS"
         ],
         "projectType": "native",
         "resources": {

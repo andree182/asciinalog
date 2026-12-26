@@ -47,7 +47,8 @@ var DEFAULTS = {
   FILL_MODE: 1,          // 0 = Circular Dial, 1 = Full Screen Rectangle (default on rectangle watches)
   LAYOUT_STYLE: 1,       // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
   CONTRAST_MODE: 0,      // 0 = White Comp / Grey Noise, 1 = Grey Comp / White Noise, 2 = Uniform Solid
-  RANDOM_COLORS: 1       // 0 = Off, 1 = Colorful Noise / White Comps, 2 = Colorful Comps / White Noise
+  RANDOM_COLORS: 1,      // 0 = Off, 1 = Colorful Noise / White Comps, 2 = Colorful Comps / White Noise
+  ANIMATE_HANDS: 0       // 0 = Off, 1 = Animate hands on activation & shake
 };
 
 function getPlatformDefaults() {
@@ -213,6 +214,13 @@ function buildConfigHtml(s) {
     '<button type="button" class="btn-opt' + (s.INVERT_COLORS ? ' active' : '') + '" onclick="setVal(\'invert\',1)">ON</button>',
     '</div><input type="hidden" id="invert" value="' + (s.INVERT_COLORS ? 1 : 0) + '"></div></div>',
 
+    '<div class="card"><div class="row"><label>Animate Hands (Start &amp; Shake)</label>',
+    '<div class="toggle-btn" id="grp_animate_hands">',
+    '<button type="button" class="btn-opt' + (!s.ANIMATE_HANDS ? ' active' : '') + '" onclick="setVal(\'animate_hands\',0)">OFF</button>',
+    '<button type="button" class="btn-opt' + (s.ANIMATE_HANDS ? ' active' : '') + '" onclick="setVal(\'animate_hands\',1)">ON</button>',
+    '</div><input type="hidden" id="animate_hands" value="' + (s.ANIMATE_HANDS ? 1 : 0) + '"></div>',
+    '<div class="hint">Rotates hands from 12:00 to current time on activation (1s), and to 12:00 &amp; back on shake</div></div>',
+
     // ADVANCED SECTION
     '<details class="adv-card">',
     '<summary>⚙️ Advanced Options</summary>',
@@ -292,6 +300,7 @@ function buildConfigHtml(s) {
     '    SHOW_HAND_MINUTE:parseInt(el("show_hand_minute").value,10),',
     '    CONTRAST_MODE:parseInt(el("contrast_mode").value,10),',
     '    RANDOM_COLORS:(parseInt(el("color_palette").value,10)<<2)|parseInt(el("color_style").value,10),',
+    '    ANIMATE_HANDS:parseInt(el("animate_hands").value,10),',
     '    INVERT_COLORS:parseInt(el("invert").value,10)',
     '  };',
     '  location.href=getReturnTo()+encodeURIComponent(JSON.stringify(data));',
