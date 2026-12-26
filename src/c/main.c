@@ -217,7 +217,7 @@ static void set_default_settings(void) {
 #else
     s_settings.fill_mode          = 1;  // Full Screen Rectangle on rectangle watches
 #endif
-    s_settings.layout_style       = 1;  // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
+    s_settings.layout_style       = 0;  // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
 #if defined(PBL_COLOR)
     s_settings.contrast_mode      = 0;  // 0 = White Comp / Grey Noise, 1 = Grey Comp / White Noise, 2 = Uniform
     s_settings.random_colors      = 1;  // Default on color: colorful noise, white complications

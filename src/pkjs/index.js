@@ -119,10 +119,10 @@ function buildConfigHtml(s) {
     '<div class="sub">Multi-scale ASCII analog watchface</div>',
     '<div class="presets">',
     // preset(fm,ls,mn,mx,b,p,i)
-    '<button type="button" onclick="preset(1,1,1,6,60,10,50)">Chaos</button>',
-    '<button type="button" onclick="preset(1,1,1,4,10,0,100)">Ants</button>',
     '<button type="button" onclick="preset(1,0,1,5,50,15,50)">Plots</button>',
     '<button type="button" onclick="preset(1,0,1,3,50,50,50)">Dense</button>',
+    '<button type="button" onclick="preset(1,1,1,6,60,10,50)">Chaos</button>',
+    '<button type="button" onclick="preset(1,1,1,4,10,0,100)">Ants</button>',
     '</div>',
 
     // Screen Fill Mode
