@@ -202,10 +202,10 @@ static int find_glyph_index(char ch) {
 
 static void set_default_settings(void) {
     s_settings.min_char_size      = 1;
-    s_settings.max_char_size      = 6;
-    s_settings.big_char_bias      = 60;
-    s_settings.punct_ratio        = 10;
-    s_settings.imperfection       = 50;
+    s_settings.max_char_size      = 5;
+    s_settings.big_char_bias      = 50; // Plots preset
+    s_settings.punct_ratio        = 15; // Plots preset
+    s_settings.imperfection       = 50; // Plots preset
     s_settings.show_date          = 1;  // Day/Word ON
     s_settings.show_month         = 1;  // Month ON
     s_settings.show_battery       = 1;  // Battery ON
@@ -217,10 +217,10 @@ static void set_default_settings(void) {
 #else
     s_settings.fill_mode          = 1;  // Full Screen Rectangle on rectangle watches
 #endif
-    s_settings.layout_style       = 0;  // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
+    s_settings.layout_style       = 0;  // 0 = Semi-Grid Multi-Scale (Plots preset)
 #if defined(PBL_COLOR)
-    s_settings.contrast_mode      = 0;  // 0 = White Comp / Grey Noise, 1 = Grey Comp / White Noise, 2 = Uniform
-    s_settings.random_colors      = 1;  // Default on color: colorful noise, white complications
+    s_settings.contrast_mode      = 0;  // 0 = White Comp / Grey Noise
+    s_settings.random_colors      = (1 << 2) | 1; // Colorful Noise + All Colors
 #else
     s_settings.contrast_mode      = 1;  // Default on B&W: mode 1 (grey complications, white noise)
     s_settings.random_colors      = 0;  // Off on B&W

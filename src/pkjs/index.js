@@ -33,11 +33,11 @@ function isColorWatch() {
 }
 
 var DEFAULTS = {
-  MIN_CHAR_SIZE: 2,
-  MAX_CHAR_SIZE: 6,
-  BIG_CHAR_BIAS: 30,
-  PUNCT_RATIO: 25,
-  IMPERFECTION: 30,
+  MIN_CHAR_SIZE: 1,
+  MAX_CHAR_SIZE: 5,
+  BIG_CHAR_BIAS: 50,
+  PUNCT_RATIO: 15,
+  IMPERFECTION: 50,
   SHOW_DATE: 1,
   SHOW_MONTH: 1,
   SHOW_BATTERY: 1,
@@ -45,9 +45,9 @@ var DEFAULTS = {
   SHOW_HAND_MINUTE: 0,
   INVERT_COLORS: 0,
   FILL_MODE: 1,          // 0 = Circular Dial, 1 = Full Screen Rectangle (default on rectangle watches)
-  LAYOUT_STYLE: 1,       // 0 = Semi-Grid Multi-Scale, 1 = Organic Collage
+  LAYOUT_STYLE: 0,       // 0 = Semi-Grid Multi-Scale (Plots preset), 1 = Organic Collage
   CONTRAST_MODE: 0,      // 0 = White Comp / Grey Noise, 1 = Grey Comp / White Noise, 2 = Uniform Solid
-  RANDOM_COLORS: 1       // 0 = Off, 1 = Colorful Noise / White Comps, 2 = Colorful Comps / White Noise
+  RANDOM_COLORS: 5       // (1 << 2) | 1 = All Colors + Colorful Noise
 };
 
 function getPlatformDefaults() {
@@ -59,7 +59,7 @@ function getPlatformDefaults() {
   }
   if (isRound) d.FILL_MODE = 0;
   if (isColor) {
-    d.RANDOM_COLORS = 1; // Default on color: colorful noise, white complications
+    d.RANDOM_COLORS = 5; // Default on color: All Colors + Colorful Noise
     d.CONTRAST_MODE = 0;
   } else {
     d.RANDOM_COLORS = 0; // Off on B&W
